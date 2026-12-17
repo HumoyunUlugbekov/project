@@ -4,7 +4,7 @@ A search engine built from scratch in Python. It has a polite BFS web
 crawler, an inverted index with a hand-written **Porter stemmer**, **BM25**
 ranking boosted by **PageRank**, and a small Flask web UI.
 
-![Search results for "sorting algorithm"](docs/screenshot.png)
+![Search results for "sorting algorithms"](docs/screenshot.png)
 
 ## Results
 
@@ -13,13 +13,14 @@ From a crawl of 1,000 Wikipedia pages, starting at
 
 | | |
 |---|---|
-| Pages indexed | 1,000 (83 duplicate redirect pages skipped) |
-| Unique words | ~69,000 |
-| Postings (word, page) pairs | ~785,000 |
-| Links in the PageRank graph | ~62,500 |
-| Crawl time | ~13 min (polite 0.5 s delay between requests) |
-| Index build time | ~1.8 s |
-| **Average query time** | **~0.6 ms** (`python search.py --bench`) |
+| Pages indexed | 1,000 (101 duplicate redirect pages skipped) |
+| Unique terms | ~56,600 stems (from ~76,200 distinct words) |
+| Postings (term, page) pairs | ~700,000 |
+| Links in the PageRank graph | ~22,400 |
+| Crawl time | ~13.5 min (polite 0.5 s delay between requests) |
+| Index build time | ~2.9 s |
+| **Average query time** | **~0.7 ms** for typical queries; ~0.8 ms for the most common words (`python search.py --bench`) |
+| Highest PageRank | Mathematics, Computer science, Algorithm, Real number, Physics |
 
 Exact numbers depend on the crawl and the machine.
 
@@ -56,6 +57,27 @@ score(D) = (Σ BM25(t, D) + 1.0 · Σ IDF(t) for t in title(D)) × (1 + 0.3 · P
 ```
 
 PageRank is scaled to 0..1, so the most-linked page gets at most a 30% boost.
+
+## Stemming: before and after
+
+The same 1,000 pages, searched without and with stemming:
+
+| Query | Matching pages | Top 3 with stemming |
+|-------|----------------|---------------------|
+| encrypting messages | 98 → 373 | Cryptography, Public-key cryptography, Cryptanalysis |
+| sorted lists | 176 → 655 | Merge sort, Insertion sort, List of algorithms |
+| turing machine | 382 → 411 | Turing machine, Post–Turing machine, Multitape Turing machine |
+| operating systems | 563 → 815 | Operating system, History of operating systems, *Operations research* |
+
+Without stemming, "encrypting" only matched pages containing that exact word,
+and *RSA cryptosystem* ranked above *Cryptography*. The last row shows the
+cost: Porter reduces both "operating" and "operations" to `oper`, so
+*Operations research* now matches "operating systems".
+
+Snippets highlight every form of a query word. The index stores which words
+were reduced to each stem, so a single precompiled regex finds "sorting" and
+"sorts" for the query "sorted". An earlier version stemmed every word of each
+page while building the snippet, and that doubled the query time.
 
 ## Complexity
 

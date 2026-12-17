@@ -35,6 +35,12 @@ class SearchEngine:
         self.pagerank = data["pagerank"]
         self.word_forms = data["word_forms"]
         self.n_docs = len(self.docs)
+        # term -> pages with that term in their title (a tiny inverted index),
+        # so the title bonus only touches pages that actually get it.
+        self.title_index = {}
+        for doc_id, doc in self.docs.items():
+            for term in doc["title_terms"]:
+                self.title_index.setdefault(term, []).append(doc_id)
 
     def idf(self, word):
         """Rare words get a high weight, words on every page get ~0."""
@@ -64,12 +70,13 @@ class SearchEngine:
         popular page that only mentions it.
         """
         unique = set(terms)
-        idfs = {term: self.idf(term) for term in unique}
         scores = self.bm25_scores(unique)
+        for term in unique:
+            bonus = TITLE_WEIGHT * self.idf(term)
+            for doc_id in self.title_index.get(term, ()):
+                if doc_id in scores:  # always true: titles are indexed too
+                    scores[doc_id] += bonus
         for doc_id in scores:
-            title_terms = self.docs[doc_id]["title_terms"]
-            scores[doc_id] += TITLE_WEIGHT * sum(
-                idf for term, idf in idfs.items() if term in title_terms)
             scores[doc_id] *= 1 + PAGERANK_WEIGHT * self.pagerank.get(doc_id, 0.0)
         return scores
 
