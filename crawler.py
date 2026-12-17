@@ -108,6 +108,14 @@ NAVIGATION_CSS = ", ".join([
     ".navbox", ".vertical-navbox", ".sidebar", ".sistersitebox",
     ".noprint", ".mw-empty-elt",
 ])
+HIDDEN_STYLE_RE = re.compile(r"display\s*:\s*none")
+
+# Tags that format text inside a line. <sup>/<sub> are left out on purpose:
+# joining them would turn 10<sup>9</sup> into "109". MathML tags are left out
+# too, so formulas keep spaces between their symbols.
+INLINE_TAGS = ["a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn",
+               "em", "i", "kbd", "mark", "q", "s", "samp", "small", "span",
+               "strong", "time", "u", "var"]
 SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?%)\]])")
 
 
@@ -148,6 +156,10 @@ def parse_page(url, html):
         tag.decompose()
     for tag in content.select(NON_CONTENT_CSS):
         tag.decompose()
+    # Hidden elements, e.g. machine-readable copies of dates ("1912-06-23")
+    # and tracking labels ("Pages displaying short descriptions ...").
+    for tag in content.find_all(style=HIDDEN_STYLE_RE):
+        tag.decompose()
     remove_reference_sections(content)
 
     links = [normalize_url(url, a["href"]) for a in content.find_all("a", href=True)]
@@ -155,10 +167,12 @@ def parse_page(url, html):
     for tag in content.select(NAVIGATION_CSS):
         tag.decompose()
 
-    # Wikipedia wraps some characters in their own tag: Kruskal<span>'</span>s.
-    # get_text(" ") puts a space around every text piece ("Kruskal ' s"),
-    # so unwrap those tags and merge the neighbouring text pieces first.
-    for tag in content.select('span[typeof="mw:Entity"]'):
+    # get_text(" ") puts a space between *all* text pieces, also inside a word:
+    # <i>The Economist</i>'s -> "The Economist ' s". Inline tags don't break
+    # words on screen, so unwrap them and merge their text with the text
+    # around it; only block elements (paragraphs, list items, cells...) are
+    # then separated by spaces.
+    for tag in content.find_all(INLINE_TAGS):
         tag.unwrap()
     content.smooth()
     text = " ".join(content.get_text(separator=" ").split())

@@ -119,7 +119,9 @@ def test_parse_page_strips_wikipedia_boilerplate():
           <table class="ambox"><tr><td>This article needs additional citations.
             <a href="/wiki/Help:Referencing">Learn how</a></td></tr></table>
           <p>Quicksort is fast<sup class="reference">[1]</sup> .
-            It is Hoare<span typeof="mw:Entity">'</span>s idea.</p>
+            It is Hoare<span typeof="mw:Entity">'</span>s idea, in <i>The Economist</i>'s
+            list<span style="display:none">tracking label</span> of <a href="/wiki/Algorithm">algorithm</a>s
+            since 10<sup>9</sup> uses.</p>
           <span class="mw-editsection">[edit]</span>
           <div class="navbox"><a href="/wiki/Heapsort">Heapsort</a></div>
           <table class="sidebar"><tr><td>Treap
@@ -140,7 +142,8 @@ def test_parse_page_strips_wikipedia_boilerplate():
         </div></body></html>"""
     page = crawler.parse_page("https://en.wikipedia.org/wiki/Quicksort", html)
     assert page["title"] == "Quicksort"
-    assert page["text"] == "Quicksort is fast. It is Hoare's idea. See also Merge sort"
+    assert page["text"] == ("Quicksort is fast. It is Hoare's idea, in The Economist's "
+                            "list of algorithms since 10 9 uses. See also Merge sort")
     assert not any("disambiguation" in link for link in page["links"])  # hatnote
     assert "https://en.wikipedia.org/wiki/Heapsort" in page["links"]  # navbox kept
     assert "https://en.wikipedia.org/wiki/Merge_sort" in page["links"]  # "See also" kept
