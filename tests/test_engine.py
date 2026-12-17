@@ -105,6 +105,21 @@ def test_crawler_skips_scripts(pages):
     assert "should not be indexed" not in sorting["text"]
 
 
+def test_parse_page_strips_wikipedia_boilerplate():
+    html = """<html><head><title>Quicksort - Wikipedia</title></head><body>
+        <div id="mw-content-text">
+          <p>Quicksort is fast<sup class="reference">[1]</sup> .</p>
+          <span class="mw-editsection">[edit]</span>
+          <div class="navbox"><a href="/wiki/Heapsort">Heapsort</a></div>
+          <ol class="references"><li>Retrieved 2020 from https://x.org</li></ol>
+          <div class="printfooter">Retrieved from https://en.wikipedia.org/w/index.php?oldid=1</div>
+        </div></body></html>"""
+    title, text, links = crawler.parse_page("https://en.wikipedia.org/wiki/Quicksort", html)
+    assert title == "Quicksort"
+    assert text == "Quicksort is fast."
+    assert "https://en.wikipedia.org/wiki/Heapsort" in links  # navbox links kept
+
+
 def test_wikipedia_link_filter():
     netloc = "en.wikipedia.org"
     ok = crawler.is_allowed_link

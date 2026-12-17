@@ -10,6 +10,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import time
 from collections import deque
 from urllib.parse import urldefrag, urljoin, urlparse
@@ -72,6 +73,20 @@ class RobotsCache:
         return self.parsers[root].can_fetch(USER_AGENT, url)
 
 
+# Page parts that are not article text: they would fill the index with words
+# like "retrieved", "https" and "oldid" that appear on every page.
+BOILERPLATE_TAGS = ["script", "style", "nav", "footer", "noscript"]
+BOILERPLATE_CSS = ", ".join([
+    ".mw-editsection",      # "[edit]" links
+    "sup.reference",        # "[1]" citation markers
+    ".reflist", ".references", ".mw-references-wrap",
+    ".navbox", ".vertical-navbox", ".sistersitebox",
+    ".printfooter",         # "Retrieved from https://...oldid=..."
+    ".catlinks", ".noprint", ".mw-empty-elt",
+])
+SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?%)\]])")
+
+
 def parse_page(url, html):
     """Extract (title, text, links) from an HTML page."""
     soup = BeautifulSoup(html, "html.parser")
@@ -81,13 +96,17 @@ def parse_page(url, html):
 
     # Wikipedia keeps the article body in #mw-content-text; elsewhere use <body>.
     content = soup.find(id="mw-content-text") or soup.body or soup
-    for tag in content.find_all(["script", "style", "nav", "footer", "noscript"]):
+
+    # Collect links before removing boilerplate: navigation boxes still tell
+    # the crawler (and PageRank) which pages are related.
+    links = [normalize_url(url, a["href"]) for a in content.find_all("a", href=True)]
+
+    for tag in content.find_all(BOILERPLATE_TAGS):
+        tag.decompose()
+    for tag in content.select(BOILERPLATE_CSS):
         tag.decompose()
     text = " ".join(content.get_text(separator=" ").split())
-
-    links = []
-    for a in content.find_all("a", href=True):
-        links.append(normalize_url(url, a["href"]))
+    text = SPACE_BEFORE_PUNCT_RE.sub(r"\1", text)  # "word ," -> "word,"
     return title, text, links
 
 
