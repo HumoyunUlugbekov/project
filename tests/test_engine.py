@@ -121,15 +121,25 @@ def test_parse_page_strips_wikipedia_boilerplate():
             <div class="navbar"><a href="/wiki/Template:X">v</a></div></td></tr></table>
           <ol class="references"><li>Retrieved 2020 from https://x.org
             <a href="/wiki/ISBN_(identifier)">ISBN</a></li></ol>
-          <h2>Further reading</h2>
+          <section><h2>See also</h2><ul><li><a href="/wiki/Merge_sort">Merge sort</a></li></ul></section>
+          <section><h2>Further reading</h2>
+            <ul><li>Cormen. Introduction to Algorithms. <a href="/wiki/ISBN_(identifier)">ISBN</a>
+            </li></ul></section>
+          <section><h2>External links</h2>
+            <ul><li>Demo at the <a href="/wiki/Wayback_Machine">Wayback Machine</a></li></ul></section>
           <cite class="citation book">Knuth. <a href="/wiki/Doi_(identifier)">doi</a></cite>
+          <div class="refbegin"><ul><li>Bell (1971). <a href="/wiki/ISBN_(identifier)">ISBN</a>
+            0-07-004357-4. Archived at the <a href="/wiki/Wayback_Machine">Wayback Machine</a>
+          </li></ul></div>
           <div class="printfooter">Retrieved from https://en.wikipedia.org/w/index.php?oldid=1</div>
         </div></body></html>"""
     page = crawler.parse_page("https://en.wikipedia.org/wiki/Quicksort", html)
     assert page["title"] == "Quicksort"
-    assert page["text"] == "Quicksort is fast. Further reading"
+    assert page["text"] == "Quicksort is fast. See also Merge sort"
     assert "https://en.wikipedia.org/wiki/Heapsort" in page["links"]  # navbox kept
-    assert not any("identifier" in link for link in page["links"])    # citations not
+    assert "https://en.wikipedia.org/wiki/Merge_sort" in page["links"]  # "See also" kept
+    assert not any("identifier" in link or "Wayback" in link     # citations not
+                   for link in page["links"])
 
 
 def test_crawler_saves_redirect_pages_once(pages):

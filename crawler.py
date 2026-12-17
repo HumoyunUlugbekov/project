@@ -83,6 +83,7 @@ BOILERPLATE_TAGS = ["script", "style", "nav", "footer", "noscript"]
 CITATION_CSS = ", ".join([
     ".reflist", ".references", ".mw-references-wrap",
     ".citation",            # cited books/papers, also in "Further reading"
+    ".refbegin",            # hand-written bibliography lists
     "sup.reference",        # "[1]" citation markers
     ".authority-control",   # library catalogue identifiers
     ".mw-editsection",      # "[edit]" links
@@ -91,6 +92,13 @@ CITATION_CSS = ", ".join([
     ".catlinks",
 ])
 
+# Whole sections (by their heading) that only list sources. "External links"
+# and "Further reading" are often plain lists without any CSS class.
+REFERENCE_SECTIONS = {
+    "references", "notes", "footnotes", "citations", "sources",
+    "bibliography", "works cited", "further reading", "external links",
+}
+
 # Removed after links are collected: their links show which pages are
 # related (useful for crawling and PageRank) but their text is not content.
 NAVIGATION_CSS = ", ".join([
@@ -98,6 +106,18 @@ NAVIGATION_CSS = ", ".join([
     ".noprint", ".mw-empty-elt",
 ])
 SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?%)\]])")
+
+
+def remove_reference_sections(content):
+    """Delete sections such as "External links" (Wikipedia wraps every
+    section in a <section> tag that starts with its <h2> heading)."""
+    for heading in content.find_all("h2"):
+        if heading.decomposed:  # already removed with an earlier section
+            continue
+        if heading.get_text(" ", strip=True).lower() in REFERENCE_SECTIONS:
+            section = heading.find_parent("section")
+            if section is not None:
+                section.decompose()
 
 
 def parse_page(url, html):
@@ -125,6 +145,7 @@ def parse_page(url, html):
         tag.decompose()
     for tag in content.select(CITATION_CSS):
         tag.decompose()
+    remove_reference_sections(content)
 
     links = [normalize_url(url, a["href"]) for a in content.find_all("a", href=True)]
 

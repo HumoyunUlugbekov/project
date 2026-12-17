@@ -4,8 +4,24 @@ A search engine built from scratch in Python. It has a polite BFS web
 crawler, an inverted index, **BM25** ranking boosted by **PageRank**, and a
 small Flask web UI.
 
-<!-- Add a screenshot after your first run: save it as docs/screenshot.png -->
-<!-- ![Screenshot](docs/screenshot.png) -->
+![Search results for "sorting algorithm"](docs/screenshot.png)
+
+## Results
+
+From a crawl of 1,000 Wikipedia pages, starting at
+[Algorithm](https://en.wikipedia.org/wiki/Algorithm):
+
+| | |
+|---|---|
+| Pages indexed | 1,000 (83 duplicate redirect pages skipped) |
+| Unique words | ~69,000 |
+| Postings (word, page) pairs | ~785,000 |
+| Links in the PageRank graph | ~62,500 |
+| Crawl time | ~13 min (polite 0.5 s delay between requests) |
+| Index build time | ~1.8 s |
+| **Average query time** | **~0.6 ms** (`python search.py --bench`) |
+
+Exact numbers depend on the crawl and the machine.
 
 ## How it works
 
@@ -84,7 +100,11 @@ Wikipedia crawl still turned up three problems:
    links to a redirect still count for PageRank.
 3. **Wrong PageRank winners.** The highest-ranked pages were *ISBN*, *Digital
    object identifier* and *PubMed*, because almost every citation links to
-   them. Citation links are now dropped before the link graph is built.
+   them. Citations are now removed before links are collected: reference
+   lists, citation templates, and whole "External links" / "Further reading"
+   sections (found by their heading, since they are often plain lists). Links
+   in "See also" and navigation boxes are kept, because they point to related
+   articles.
 
 ## Ideas for later
 
