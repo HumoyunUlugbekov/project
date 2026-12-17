@@ -77,6 +77,7 @@ def parse_page(url, html):
     soup = BeautifulSoup(html, "html.parser")
 
     title = soup.title.get_text(strip=True) if soup.title else url
+    title = title.removesuffix(" - Wikipedia")
 
     # Wikipedia keeps the article body in #mw-content-text; elsewhere use <body>.
     content = soup.find(id="mw-content-text") or soup.body or soup
