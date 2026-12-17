@@ -1,9 +1,10 @@
 """Step 2: build an inverted index from data/pages.jsonl.
 
-index = {"sorting": [(doc_id, count), ...], ...}
+index = {"sort": [(doc_id, count), ...], ...}   (words are stemmed)
 
-Everything the search engine needs (index, document lengths, page metadata
-and PageRank scores) is saved with pickle to data/index.pkl.
+Everything the search engine needs (index, document lengths, page metadata,
+PageRank scores and the word forms behind each stem, used to highlight
+matches) is saved with pickle to data/index.pkl.
 
 Usage:
     python indexer.py
@@ -18,6 +19,7 @@ import time
 from collections import Counter
 
 from pagerank import build_graph, normalize, pagerank
+from stemmer import stem
 
 DEFAULT_PAGES = os.path.join("data", "pages.jsonl")
 DEFAULT_INDEX = os.path.join("data", "index.pkl")
@@ -37,12 +39,19 @@ yourselves also may one two used use using
 TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
+def index_term(word):
+    """The index term for one lowercase word: its stem, or None for
+    stopwords and 1-letter words, which are not indexed."""
+    if len(word) < 2 or word in STOPWORDS:
+        return None
+    return stem(word)
+
+
 def tokenize(text):
-    """Lowercase, split into words, drop stopwords and 1-letter tokens."""
-    return [
-        word for word in TOKEN_RE.findall(text.lower())
-        if len(word) > 1 and word not in STOPWORDS
-    ]
+    """Lowercase, split into words, drop stopwords, stem: the same steps for
+    pages and queries, so "Sorted" in a query finds "sorting" on a page."""
+    terms = (index_term(word) for word in TOKEN_RE.findall(text.lower()))
+    return [term for term in terms if term]
 
 
 def load_pages(path):
@@ -55,16 +64,28 @@ def build_index(pages):
     index = {}
     doc_lengths = {}
     docs = {}
+    word_forms = {}  # stem -> words seen in pages, e.g. "sort" -> {"sorted", ...}
 
     for page in pages:
         doc_id = page["id"]
-        # The title is counted too, so pages *about* a word score higher.
-        tokens = tokenize(page["title"] + " " + page["text"])
-        doc_lengths[doc_id] = len(tokens)
         docs[doc_id] = {"url": page["url"], "title": page["title"],
-                        "text": page["text"]}
-        for word, count in Counter(tokens).items():
-            index.setdefault(word, []).append((doc_id, count))
+                        "text": page["text"],
+                        "title_terms": frozenset(tokenize(page["title"]))}
+
+        # The title is counted too, so pages *about* a word score higher.
+        # Count words first, then stem each distinct word once (faster than
+        # stemming every occurrence) - this is tokenize() step by step.
+        words = Counter(TOKEN_RE.findall((page["title"] + " " + page["text"]).lower()))
+        term_counts = Counter()
+        for word, count in words.items():
+            term = index_term(word)
+            if term:
+                term_counts[term] += count
+                word_forms.setdefault(term, set()).add(word)
+
+        doc_lengths[doc_id] = sum(term_counts.values())
+        for term, count in term_counts.items():
+            index.setdefault(term, []).append((doc_id, count))
 
     n_docs = len(pages)
     avg_len = sum(doc_lengths.values()) / n_docs if n_docs else 0.0
@@ -76,6 +97,7 @@ def build_index(pages):
         "avg_doc_length": avg_len,
         "docs": docs,
         "pagerank": ranks,
+        "word_forms": word_forms,
     }
 
 

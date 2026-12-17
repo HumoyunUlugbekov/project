@@ -19,6 +19,7 @@ from indexer import DEFAULT_INDEX, tokenize
 
 K1 = 1.5             # how fast repeated words stop adding score
 B = 0.75             # how strongly long pages are penalized
+TITLE_WEIGHT = 1.0   # bonus per query term in the title, times its IDF
 PAGERANK_WEIGHT = 0.3
 SNIPPET_CHARS = 200
 
@@ -32,6 +33,7 @@ class SearchEngine:
         self.avg_doc_length = data["avg_doc_length"] or 1.0
         self.docs = data["docs"]
         self.pagerank = data["pagerank"]
+        self.word_forms = data["word_forms"]
         self.n_docs = len(self.docs)
 
     def idf(self, word):
@@ -53,17 +55,36 @@ class SearchEngine:
                 scores[doc_id] = scores.get(doc_id, 0.0) + score
         return scores
 
+    def scores(self, terms):
+        """Final score = (BM25 + title bonus) x (1 + 0.3 x PageRank).
+
+        The title bonus matters because BM25 saturates: on a long page that
+        mentions a word 80 times, one more mention in the title adds almost
+        nothing, so a page *about* "Turing machine" could lose to a long,
+        popular page that only mentions it.
+        """
+        unique = set(terms)
+        idfs = {term: self.idf(term) for term in unique}
+        scores = self.bm25_scores(unique)
+        for doc_id in scores:
+            title_terms = self.docs[doc_id]["title_terms"]
+            scores[doc_id] += TITLE_WEIGHT * sum(
+                idf for term, idf in idfs.items() if term in title_terms)
+            scores[doc_id] *= 1 + PAGERANK_WEIGHT * self.pagerank.get(doc_id, 0.0)
+        return scores
+
     def search(self, query, k=10):
         """Return (total_matches, top-k results). Each result is a dict."""
         terms = tokenize(query)
         if not terms:
             return 0, []
 
-        scores = self.bm25_scores(terms)
-        for doc_id in scores:
-            scores[doc_id] *= 1 + PAGERANK_WEIGHT * self.pagerank.get(doc_id, 0.0)
-
+        scores = self.scores(terms)
         top = heapq.nlargest(k, scores.items(), key=lambda item: item[1])
+        # Bold every word form that was indexed under a query term:
+        # the query "sorted" (stem "sort") highlights sort, sorting, sorts...
+        forms = set().union(*(self.word_forms.get(term, ()) for term in terms))
+        pattern = words_pattern(forms)
         results = []
         for doc_id, score in top:
             doc = self.docs[doc_id]
@@ -71,16 +92,24 @@ class SearchEngine:
                 "title": doc["title"],
                 "url": doc["url"],
                 "score": round(score, 3),
-                "snippet": make_snippet(doc["text"], terms),
+                "snippet": make_snippet(doc["text"], pattern),
             })
         return len(scores), results
 
 
-def make_snippet(text, terms, width=SNIPPET_CHARS):
+def words_pattern(words):
+    """A regex that finds any of the given words as whole words, any case."""
+    if not words:
+        return None
+    # Longest first, so "sorting" is preferred over "sort".
+    alternatives = "|".join(map(re.escape, sorted(words, key=len, reverse=True)))
+    return re.compile(rf"(?<![A-Za-z0-9])(?:{alternatives})(?![A-Za-z0-9])",
+                      re.IGNORECASE)
+
+
+def make_snippet(text, pattern, width=SNIPPET_CHARS):
     """Return an HTML-safe snippet around the first match, matches in <b>."""
-    pattern = re.compile(r"\b(" + "|".join(map(re.escape, set(terms))) + r")\b",
-                         re.IGNORECASE)
-    match = pattern.search(text)
+    match = pattern.search(text) if pattern else None
     center = match.start() if match else 0
     start = max(0, center - width // 3)
     end = min(len(text), start + width)
@@ -93,8 +122,15 @@ def make_snippet(text, terms, width=SNIPPET_CHARS):
         space = text.rfind(" ", start, end)
         end = space if space > center else end
 
-    snippet = html.escape(text[start:end])
-    snippet = pattern.sub(r"<b>\1</b>", snippet)
+    # Escape the text between matches, not the whole snippet first: otherwise
+    # a query word like "amp" could be bolded inside "&amp;" and break the HTML.
+    parts, last = [], start
+    for m in (pattern.finditer(text, start, end) if pattern else ()):
+        parts.append(html.escape(text[last:m.start()]))
+        parts.append(f"<b>{html.escape(m.group())}</b>")
+        last = m.end()
+    parts.append(html.escape(text[last:end]))
+    snippet = "".join(parts)
     return ("..." if start > 0 else "") + snippet + ("..." if end < len(text) else "")
 
 

@@ -13,7 +13,8 @@ import pytest
 import crawler
 from indexer import build_index, load_pages, tokenize
 from pagerank import build_graph, pagerank
-from search import SearchEngine, make_snippet
+from search import (PAGERANK_WEIGHT, TITLE_WEIGHT, SearchEngine, make_snippet,
+                    words_pattern)
 
 SITE = {
     "robots.txt": "User-agent: *\nDisallow: /private/\n",
@@ -166,14 +167,14 @@ def test_wikipedia_link_filter():
 
 # ---- indexer -------------------------------------------------------------
 
-def test_tokenize_removes_stopwords():
-    assert tokenize("The Sorting is AND fast, a b c42") == ["sorting", "fast", "c42"]
+def test_tokenize_removes_stopwords_and_stems():
+    assert tokenize("The Sorting is AND fast, a b c42") == ["sort", "fast", "c42"]
 
 
 def test_index_counts(pages):
     data = build_index(pages)
     sorting_id = next(p["id"] for p in pages if p["title"] == "Sorting algorithms")
-    postings = dict(data["index"]["sorting"])
+    postings = dict(data["index"]["sort"])
     assert postings[sorting_id] >= 4          # title + body occurrences
     assert "the" not in data["index"]
     assert set(data["doc_lengths"]) == {p["id"] for p in pages}
@@ -207,6 +208,16 @@ def test_search_ranks_most_relevant_first(engine):
     assert results[0]["title"] == "Sorting algorithms"
 
 
+def test_title_match_bonus(engine):
+    terms = tokenize("graph")
+    bm25 = engine.bm25_scores(terms)
+    final = engine.scores(terms)
+    graphs = next(d for d, doc in engine.docs.items() if doc["title"] == "Graph algorithms")
+    boost = 1 + PAGERANK_WEIGHT * engine.pagerank[graphs]
+    assert final[graphs] == pytest.approx(
+        (bm25[graphs] + TITLE_WEIGHT * engine.idf("graph")) * boost)
+
+
 def test_search_unknown_and_empty_queries(engine):
     assert engine.search("xyzzy") == (0, [])
     assert engine.search("") == (0, [])
@@ -219,10 +230,29 @@ def test_search_top_k(engine):
     assert results[0]["score"] >= results[1]["score"]
 
 
+def test_search_finds_other_word_forms(engine):
+    # "sorted" only appears in Trees ("keeps keys sorted"), but stemming
+    # makes it match "sorting" and "sort" on the other pages too.
+    total, results = engine.search("sorted")
+    assert total >= 3
+    assert results[0]["title"] == "Sorting algorithms"
+    assert "<b>sorting</b>" in results[0]["snippet"].lower()
+
+
 def test_snippet_bolds_and_escapes():
-    snippet = make_snippet("<i>x</i> Quick sort is fast", ["sort"])
-    assert "<b>sort</b>" in snippet
+    pattern = words_pattern({"sort", "sorting"})
+    snippet = make_snippet("<i>x</i> Quick Sort is fast, sorting too", pattern)
+    assert "<b>Sort</b>" in snippet and "<b>sorting</b>" in snippet
     assert "<i>" not in snippet
+
+    # Bolding must not break HTML entities created by escaping.
+    snippet = make_snippet("AT&T amp", words_pattern({"amp"}))
+    assert snippet == "AT&amp;T <b>amp</b>"
+
+
+def test_index_records_word_forms(pages):
+    data = build_index(pages)
+    assert {"sorting", "sort", "sorted"} <= data["word_forms"]["sort"]
 
 
 # ---- web app -------------------------------------------------------------

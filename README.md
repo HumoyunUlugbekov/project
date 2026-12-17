@@ -1,8 +1,8 @@
 # Mini Search Engine
 
 A search engine built from scratch in Python. It has a polite BFS web
-crawler, an inverted index, **BM25** ranking boosted by **PageRank**, and a
-small Flask web UI.
+crawler, an inverted index with a hand-written **Porter stemmer**, **BM25**
+ranking boosted by **PageRank**, and a small Flask web UI.
 
 ![Search results for "sorting algorithm"](docs/screenshot.png)
 
@@ -34,9 +34,10 @@ crawler.py ──> data/pages.jsonl ──> indexer.py ──> data/index.pkl �
 | Step | File | What it does |
 |------|------|--------------|
 | 1. Crawl | `crawler.py` | BFS with a `deque` queue and a `seen` set, so no page is visited twice. Respects `robots.txt`, waits 0.5 s between requests and stops at `--max-pages`. On Wikipedia it follows only article links (it skips `File:`, `Talk:`, `Special:` and similar pages). |
-| 2. Index | `indexer.py` | Tokenizes text (lowercase, split, remove stopwords) and builds `word -> [(doc_id, count), ...]`. Also stores document lengths. |
-| 3. Rank | `search.py` | Looks up only the postings for the query words and scores them with **BM25**, so rare words count more and long pages are penalized slightly. Returns the top k with `heapq.nlargest`, plus a snippet with the matched words in bold. |
-| 4. PageRank | `pagerank.py` | Runs 50 power iterations of `PR = (1-d)/N + d·Σ PR(q)/out(q)` with d = 0.85. Rank from dangling pages is spread over all pages. Final score = `BM25 × (1 + 0.3 × PageRank)`, with PageRank scaled to 0..1. |
+| 2. Index | `indexer.py` | Tokenizes text (lowercase, split, remove stopwords, **stem**) and builds `term -> [(doc_id, count), ...]`. Also stores document lengths, the title terms of each page, and which real words map to each stem (used to highlight matches). |
+| 2b. Stem | `stemmer.py` | The Porter stemmer, written from scratch: `sorted`, `sorting`, `sorts` → `sort`. Checked against NLTK's implementation of the same rules on 69,000 real words with zero differences. |
+| 3. Rank | `search.py` | Looks up only the postings for the query terms and scores them with **BM25**, so rare words count more and long pages are penalized slightly. Adds a **title bonus** for query terms in the page title. Returns the top k with `heapq.nlargest`, plus a snippet with the matched words in bold. |
+| 4. PageRank | `pagerank.py` | Runs 50 power iterations of `PR = (1-d)/N + d·Σ PR(q)/out(q)` with d = 0.85. Rank from dangling pages is spread over all pages. |
 | 5. UI | `app.py` | Flask page with a search box, results, snippets and "X results in Y ms". |
 
 ### BM25
@@ -47,6 +48,14 @@ For a query term *t* in document *D*:
 score(t, D) = IDF(t) · tf · (k1 + 1) / (tf + k1 · (1 − b + b · |D| / avgdl))
 IDF(t)      = ln((N − df + 0.5) / (df + 0.5) + 1)          k1 = 1.5, b = 0.75
 ```
+
+### Final score
+
+```
+score(D) = (Σ BM25(t, D) + 1.0 · Σ IDF(t) for t in title(D)) × (1 + 0.3 · PageRank(D))
+```
+
+PageRank is scaled to 0..1, so the most-linked page gets at most a 30% boost.
 
 ## Complexity
 
@@ -81,8 +90,9 @@ python -m pytest
 ```
 
 The tests start a tiny local website and check the crawler (no duplicates,
-`robots.txt`, `max_pages`, staying on one site), the indexer, PageRank, BM25
-ranking, snippets (including HTML escaping) and the Flask app.
+`robots.txt`, `max_pages`, staying on one site), the indexer, the stemmer
+(examples from Porter's paper), PageRank, BM25 ranking, the title bonus,
+snippets (including HTML escaping) and the Flask app.
 
 ## What real data taught me
 
@@ -105,10 +115,19 @@ Wikipedia crawl still turned up three problems:
    sections (found by their heading, since they are often plain lists). Links
    in "See also" and navigation boxes are kept, because they point to related
    articles.
+4. **Stemming changed the ranking, not only the matches.** Stemming finds far
+   more relevant pages, but stems such as `sort` are less rare than the exact
+   word `sorted`, so they carry less IDF weight. Long, heavily linked pages
+   started to win: *Algorithm* ranked above *Turing machine* for the query
+   "turing machine". Repeating the title in the text did nothing, because BM25
+   saturates term frequency on long pages. A separate title bonus
+   (`1.0 × IDF` per query term in the title) fixed it. Weights of 2 and 3
+   overdid it: with 3, *Turing machine* ranked #2 for "machine learning".
 
 ## Ideas for later
 
-- Stemming ("running" → "run")
+- Lemmatization or a lighter stemmer: Porter sometimes merges unrelated words
+  (`operating` and `operations` both become `oper`)
 - Phrase search with quotes
 - "Did you mean?" spelling fixes with edit distance
 - Multithreaded crawling
