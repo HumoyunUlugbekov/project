@@ -4,7 +4,7 @@ A search engine built from scratch in Python. It has a polite BFS web
 crawler, an inverted index with a hand-written **Porter stemmer**, **BM25**
 ranking boosted by **PageRank**, and a small Flask web UI.
 
-![Search results for "sorting algorithms"](docs/screenshot.png)
+![Search results for "encrypting messages": stemming also highlights encryption, encrypt and encrypted](docs/screenshot.png)
 
 ## Results
 
@@ -13,13 +13,13 @@ From a crawl of 1,000 Wikipedia pages, starting at
 
 | | |
 |---|---|
-| Pages indexed | 1,000 (101 duplicate redirect pages skipped) |
-| Unique terms | ~56,600 stems (from ~76,200 distinct words) |
-| Postings (term, page) pairs | ~700,000 |
-| Links in the PageRank graph | ~22,400 |
+| Pages indexed | 1,000 (94 duplicate redirect pages skipped) |
+| Unique terms | ~57,700 stems (from ~77,800 distinct words) |
+| Postings (term, page) pairs | ~726,000 |
+| Links in the PageRank graph | ~22,700 |
 | Crawl time | ~13.5 min (polite 0.5 s delay between requests) |
-| Index build time | ~2.9 s |
-| **Average query time** | **~0.7 ms** for typical queries; ~0.8 ms for the most common words (`python search.py --bench`) |
+| Index build time | ~3.0 s |
+| **Average query time** | **~0.65 ms** for typical queries; ~0.9 ms for the most common words (`python search.py --bench`) |
 | Highest PageRank | Mathematics, Computer science, Algorithm, Real number, Physics |
 
 Exact numbers depend on the crawl and the machine.
@@ -64,14 +64,15 @@ The same 1,000 pages, searched without and with stemming:
 
 | Query | Matching pages | Top 3 with stemming |
 |-------|----------------|---------------------|
-| encrypting messages | 98 → 373 | Cryptography, Public-key cryptography, Cryptanalysis |
-| sorted lists | 176 → 655 | Merge sort, Insertion sort, List of algorithms |
-| turing machine | 382 → 411 | Turing machine, Post–Turing machine, Multitape Turing machine |
-| operating systems | 563 → 815 | Operating system, History of operating systems, *Operations research* |
+| encrypting messages | 85 → 152 | Encryption, Cryptography, Public-key cryptography |
+| compiled languages | 335 → 591 | Compiler, History of compiler construction, Programming language |
+| turing machine | 402 → 433 | Turing machine, Post–Turing machine, Multitape Turing machine |
+| sorted lists | 160 → 619 | Merge sort, List of algorithms, Algorithm |
+| operating systems | 599 → 839 | Operating system, History of operating systems, *Operations research* |
 
 Without stemming, "encrypting" only matched pages containing that exact word,
-and *RSA cryptosystem* ranked above *Cryptography*. The last row shows the
-cost: Porter reduces both "operating" and "operations" to `oper`, so
+so *Cryptography* was not in the top 3. Without stemming, "turing machine"
+ranked *Algorithm* second. The last row shows the cost: Porter reduces both "operating" and "operations" to `oper`, so
 *Operations research* now matches "operating systems".
 
 Snippets highlight every form of a query word. The index stores which words
@@ -130,6 +131,8 @@ Wikipedia crawl still turned up three problems:
    uses, see …") in their text. Both are removed now. Wikipedia also wraps some
    characters in their own tag (`Kruskal<span>'</span>s`), which came out as
    "Kruskal ' s" until the crawler started merging those pieces of text.
+   Afterwards: 0 pages with banners and 0 with hatnotes (one match turned out
+   to be article prose).
 2. **Duplicate results.** "Merge sort" showed up twice, from `/wiki/Merge_sort`
    and `/wiki/Mergesort`. Wikipedia serves redirect pages under their own URL,
    without an HTTP redirect. The crawler now reads `<link rel="canonical">`,
@@ -155,6 +158,8 @@ Wikipedia crawl still turned up three problems:
 
 - Lemmatization or a lighter stemmer: Porter sometimes merges unrelated words
   (`operating` and `operations` both become `oper`)
+- Join text around inline tags: names in italics still come out split
+  (`<i>The Economist</i>'s` → "The Economist ' s", on 17 of 1,000 pages)
 - Phrase search with quotes
 - "Did you mean?" spelling fixes with edit distance
 - Multithreaded crawling
