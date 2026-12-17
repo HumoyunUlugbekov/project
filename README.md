@@ -68,6 +68,24 @@ The tests start a tiny local website and check the crawler (no duplicates,
 `robots.txt`, `max_pages`, staying on one site), the indexer, PageRank, BM25
 ranking, snippets (including HTML escaping) and the Flask app.
 
+## What real data taught me
+
+The first version passed all its tests on a small test site. The first real
+Wikipedia crawl still turned up three problems:
+
+1. **Noise in the index.** The most common indexed words were `retrieved`,
+   `https`, `org`, `php` and `oldid`, which come from reference lists, "[edit]"
+   links and the "Retrieved from …" footer. The crawler now removes those page
+   parts (by CSS class) before extracting text.
+2. **Duplicate results.** "Merge sort" showed up twice, from `/wiki/Merge_sort`
+   and `/wiki/Mergesort`. Wikipedia serves redirect pages under their own URL,
+   without an HTTP redirect. The crawler now reads `<link rel="canonical">`,
+   skips pages it has already saved, and keeps the other URLs as *aliases*, so
+   links to a redirect still count for PageRank.
+3. **Wrong PageRank winners.** The highest-ranked pages were *ISBN*, *Digital
+   object identifier* and *PubMed*, because almost every citation links to
+   them. Citation links are now dropped before the link graph is built.
+
 ## Ideas for later
 
 - Stemming ("running" → "run")
