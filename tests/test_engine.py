@@ -111,6 +111,8 @@ def test_parse_page_strips_wikipedia_boilerplate():
           <p>Quicksort is fast<sup class="reference">[1]</sup> .</p>
           <span class="mw-editsection">[edit]</span>
           <div class="navbox"><a href="/wiki/Heapsort">Heapsort</a></div>
+          <table class="sidebar"><tr><td>Treap
+            <div class="navbar"><a href="/wiki/Template:X">v</a></div></td></tr></table>
           <ol class="references"><li>Retrieved 2020 from https://x.org</li></ol>
           <div class="printfooter">Retrieved from https://en.wikipedia.org/w/index.php?oldid=1</div>
         </div></body></html>"""

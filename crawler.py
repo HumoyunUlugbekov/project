@@ -80,7 +80,8 @@ BOILERPLATE_CSS = ", ".join([
     ".mw-editsection",      # "[edit]" links
     "sup.reference",        # "[1]" citation markers
     ".reflist", ".references", ".mw-references-wrap",
-    ".navbox", ".vertical-navbox", ".sistersitebox",
+    ".navbox", ".vertical-navbox", ".sidebar", ".sistersitebox",
+    ".navbar",              # "v t e" (view/talk/edit) links
     ".printfooter",         # "Retrieved from https://...oldid=..."
     ".catlinks", ".noprint", ".mw-empty-elt",
 ])
