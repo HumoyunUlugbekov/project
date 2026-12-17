@@ -1,0 +1,155 @@
+"""Step 3: search with BM25 ranking, boosted by PageRank (step 4).
+
+Usage:
+    python search.py "sorting algorithm"     # one query
+    python search.py                          # interactive mode
+    python search.py --bench                  # measure average query time
+"""
+
+import argparse
+import heapq
+import html
+import math
+import os
+import pickle
+import re
+import time
+
+from indexer import DEFAULT_INDEX, tokenize
+
+K1 = 1.5             # how fast repeated words stop adding score
+B = 0.75             # how strongly long pages are penalized
+PAGERANK_WEIGHT = 0.3
+SNIPPET_CHARS = 200
+
+
+class SearchEngine:
+    def __init__(self, index_path=DEFAULT_INDEX):
+        with open(index_path, "rb") as f:
+            data = pickle.load(f)
+        self.index = data["index"]
+        self.doc_lengths = data["doc_lengths"]
+        self.avg_doc_length = data["avg_doc_length"] or 1.0
+        self.docs = data["docs"]
+        self.pagerank = data["pagerank"]
+        self.n_docs = len(self.docs)
+
+    def idf(self, word):
+        """Rare words get a high weight, words on every page get ~0."""
+        df = len(self.index.get(word, ()))
+        return math.log((self.n_docs - df + 0.5) / (df + 0.5) + 1)
+
+    def bm25_scores(self, terms):
+        """Score only the documents that contain at least one query term."""
+        scores = {}
+        for word in set(terms):
+            postings = self.index.get(word)
+            if not postings:
+                continue
+            idf = self.idf(word)
+            for doc_id, tf in postings:
+                length_norm = 1 - B + B * self.doc_lengths[doc_id] / self.avg_doc_length
+                score = idf * tf * (K1 + 1) / (tf + K1 * length_norm)
+                scores[doc_id] = scores.get(doc_id, 0.0) + score
+        return scores
+
+    def search(self, query, k=10):
+        """Return (total_matches, top-k results). Each result is a dict."""
+        terms = tokenize(query)
+        if not terms:
+            return 0, []
+
+        scores = self.bm25_scores(terms)
+        for doc_id in scores:
+            scores[doc_id] *= 1 + PAGERANK_WEIGHT * self.pagerank.get(doc_id, 0.0)
+
+        top = heapq.nlargest(k, scores.items(), key=lambda item: item[1])
+        results = []
+        for doc_id, score in top:
+            doc = self.docs[doc_id]
+            results.append({
+                "title": doc["title"],
+                "url": doc["url"],
+                "score": round(score, 3),
+                "snippet": make_snippet(doc["text"], terms),
+            })
+        return len(scores), results
+
+
+def make_snippet(text, terms, width=SNIPPET_CHARS):
+    """Return an HTML-safe snippet around the first match, matches in <b>."""
+    pattern = re.compile(r"\b(" + "|".join(map(re.escape, set(terms))) + r")\b",
+                         re.IGNORECASE)
+    match = pattern.search(text)
+    center = match.start() if match else 0
+    start = max(0, center - width // 3)
+    end = min(len(text), start + width)
+
+    # Don't cut words in half.
+    if start > 0:
+        space = text.find(" ", start)
+        start = space + 1 if 0 <= space < center else start
+    if end < len(text):
+        space = text.rfind(" ", start, end)
+        end = space if space > center else end
+
+    snippet = html.escape(text[start:end])
+    snippet = pattern.sub(r"<b>\1</b>", snippet)
+    return ("..." if start > 0 else "") + snippet + ("..." if end < len(text) else "")
+
+
+def strip_tags(snippet):
+    return re.sub(r"</?b>", "", html.unescape(snippet))
+
+
+def benchmark(engine, rounds=200):
+    """Average query time over a set of queries built from the vocabulary."""
+    words = heapq.nlargest(50, engine.index, key=lambda w: len(engine.index[w]))
+    queries = [" ".join(words[i:i + 2]) for i in range(0, len(words), 2)]
+    start = time.perf_counter()
+    for i in range(rounds):
+        engine.search(queries[i % len(queries)])
+    elapsed_ms = (time.perf_counter() - start) * 1000 / rounds
+    print(f"{engine.n_docs} docs, {len(engine.index)} words: "
+          f"{elapsed_ms:.2f} ms per query (avg of {rounds})")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Search the index")
+    parser.add_argument("query", nargs="*")
+    parser.add_argument("--index", default=DEFAULT_INDEX)
+    parser.add_argument("-k", type=int, default=10, help="number of results")
+    parser.add_argument("--bench", action="store_true")
+    args = parser.parse_args()
+
+    if not os.path.exists(args.index):
+        raise SystemExit(f"{args.index} not found: run crawler.py and indexer.py first")
+    engine = SearchEngine(args.index)
+
+    if args.bench:
+        benchmark(engine)
+        return
+
+    def run(query):
+        start = time.perf_counter()
+        total, results = engine.search(query, args.k)
+        ms = (time.perf_counter() - start) * 1000
+        print(f"\n{total} results in {ms:.1f} ms")
+        for i, r in enumerate(results, 1):
+            print(f"{i:2}. {r['title']}  ({r['score']})\n    {r['url']}\n"
+                  f"    {strip_tags(r['snippet'])}")
+
+    if args.query:
+        run(" ".join(args.query))
+    else:
+        try:
+            while True:
+                query = input("\nsearch> ").strip()
+                if query:
+                    run(query)
+        except (EOFError, KeyboardInterrupt):
+            print()
+
+
+if __name__ == "__main__":
+    main()

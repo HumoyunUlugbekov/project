@@ -1,0 +1,196 @@
+"""End-to-end tests against a tiny website served locally.
+
+Run with:  python -m pytest
+"""
+
+import functools
+import http.server
+import json
+import threading
+
+import pytest
+
+import crawler
+from indexer import build_index, load_pages, tokenize
+from pagerank import build_graph, pagerank
+from search import SearchEngine, make_snippet
+
+SITE = {
+    "robots.txt": "User-agent: *\nDisallow: /private/\n",
+    "index.html": """<html><head><title>Home</title></head><body>
+        <a href="sorting.html">Sorting</a> <a href="graphs.html#top">Graphs</a>
+        <a href="private/secret.html">Secret</a>
+        <a href="https://example.com/outside">Outside</a>
+        <p>Welcome to the algorithms site.</p></body></html>""",
+    "sorting.html": """<html><head><title>Sorting algorithms</title></head><body>
+        <p>A sorting algorithm puts elements in order. Merge sort and quick
+        sort are popular sorting methods. Sorting is everywhere.</p>
+        <a href="index.html">Home</a> <a href="graphs.html">Graphs</a>
+        <script>var sorting = "should not be indexed";</script></body></html>""",
+    "graphs.html": """<html><head><title>Graph algorithms</title></head><body>
+        <p>Breadth first search explores a graph level by level. Dijkstra
+        finds shortest paths. Graph search can also be used for sorting
+        a topological order.</p>
+        <a href="index.html">Home</a> <a href="sorting.html">Sorting</a>
+        <a href="trees.html">Trees</a></body></html>""",
+    "trees.html": """<html><head><title>Trees</title></head><body>
+        <p>A binary search tree keeps keys sorted.</p>
+        <a href="graphs.html">Graphs</a></body></html>""",
+    "private/secret.html": """<html><head><title>Secret</title></head><body>
+        <p>sorting secret</p></body></html>""",
+}
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    root = tmp_path_factory.mktemp("site")
+    for name, body in SITE.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    handler = functools.partial(QuietHandler, directory=str(root))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}/"
+    server.shutdown()
+
+
+@pytest.fixture(scope="module")
+def pages(site, tmp_path_factory):
+    out = tmp_path_factory.mktemp("data") / "pages.jsonl"
+    crawler.crawl(site + "index.html", max_pages=50, delay=0, output_path=str(out))
+    return load_pages(out)
+
+
+@pytest.fixture(scope="module")
+def engine(pages, tmp_path_factory):
+    import pickle
+    path = tmp_path_factory.mktemp("idx") / "index.pkl"
+    with open(path, "wb") as f:
+        pickle.dump(build_index(pages), f)
+    return SearchEngine(str(path))
+
+
+# ---- crawler -------------------------------------------------------------
+
+def test_crawler_visits_each_page_once(pages):
+    urls = [p["url"] for p in pages]
+    assert len(urls) == len(set(urls))
+    assert {u.rsplit("/", 1)[1] for u in urls} == {
+        "index.html", "sorting.html", "graphs.html", "trees.html"}
+
+
+def test_crawler_respects_robots_and_stays_on_site(pages):
+    for page in pages:
+        assert "private" not in page["url"]
+        for link in page["links"]:
+            assert "example.com" not in link
+            assert "#" not in link
+
+
+def test_crawler_respects_max_pages(site, tmp_path):
+    out = tmp_path / "pages.jsonl"
+    assert crawler.crawl(site + "index.html", max_pages=2, delay=0,
+                         output_path=str(out)) == 2
+    assert len(out.read_text().splitlines()) == 2
+
+
+def test_crawler_skips_scripts(pages):
+    sorting = next(p for p in pages if p["title"] == "Sorting algorithms")
+    assert "should not be indexed" not in sorting["text"]
+
+
+def test_wikipedia_link_filter():
+    netloc = "en.wikipedia.org"
+    ok = crawler.is_allowed_link
+    assert ok("https://en.wikipedia.org/wiki/Quicksort", netloc)
+    assert not ok("https://en.wikipedia.org/wiki/File:Sort.gif", netloc)
+    assert not ok("https://en.wikipedia.org/wiki/Special:Random", netloc)
+    assert not ok("https://en.wikipedia.org/w/index.php?title=X", netloc)
+    assert not ok("https://de.wikipedia.org/wiki/Algorithmus", netloc)
+
+
+# ---- indexer -------------------------------------------------------------
+
+def test_tokenize_removes_stopwords():
+    assert tokenize("The Sorting is AND fast, a b c42") == ["sorting", "fast", "c42"]
+
+
+def test_index_counts(pages):
+    data = build_index(pages)
+    sorting_id = next(p["id"] for p in pages if p["title"] == "Sorting algorithms")
+    postings = dict(data["index"]["sorting"])
+    assert postings[sorting_id] >= 4          # title + body occurrences
+    assert "the" not in data["index"]
+    assert set(data["doc_lengths"]) == {p["id"] for p in pages}
+
+
+# ---- pagerank ------------------------------------------------------------
+
+def test_pagerank_sums_to_one_and_favors_linked_pages():
+    graph = {0: [1], 1: [2], 2: [1], 3: [1]}   # everyone links to 1
+    ranks = pagerank(graph)
+    assert abs(sum(ranks.values()) - 1) < 1e-9
+    assert max(ranks, key=ranks.get) == 1
+
+
+def test_pagerank_handles_dangling_pages():
+    ranks = pagerank({0: [1], 1: []})
+    assert abs(sum(ranks.values()) - 1) < 1e-9
+
+
+def test_build_graph_ignores_uncrawled_links(pages):
+    graph = build_graph(pages)
+    ids = set(graph)
+    assert all(set(targets) <= ids for targets in graph.values())
+
+
+# ---- search --------------------------------------------------------------
+
+def test_search_ranks_most_relevant_first(engine):
+    total, results = engine.search("sorting")
+    assert total >= 2
+    assert results[0]["title"] == "Sorting algorithms"
+
+
+def test_search_unknown_and_empty_queries(engine):
+    assert engine.search("xyzzy") == (0, [])
+    assert engine.search("") == (0, [])
+    assert engine.search("the and is") == (0, [])
+
+
+def test_search_top_k(engine):
+    _, results = engine.search("graph sorting search", k=2)
+    assert len(results) == 2
+    assert results[0]["score"] >= results[1]["score"]
+
+
+def test_snippet_bolds_and_escapes():
+    snippet = make_snippet("<i>x</i> Quick sort is fast", ["sort"])
+    assert "<b>sort</b>" in snippet
+    assert "<i>" not in snippet
+
+
+# ---- web app -------------------------------------------------------------
+
+def test_flask_app(engine, monkeypatch):
+    import app as webapp
+    monkeypatch.setattr(webapp, "_engine", engine)
+    client = webapp.app.test_client()
+
+    home = client.get("/")
+    assert home.status_code == 200 and b"pages indexed" in home.data
+
+    resp = client.get("/?q=sorting")
+    body = resp.get_data(as_text=True)
+    assert "Sorting algorithms" in body
+    assert "<b>sorting</b>" in body.lower()
+    assert " ms" in body
+
+    resp = client.get("/?q=<script>alert(1)</script>")
+    assert "<script>alert(1)</script>" not in resp.get_data(as_text=True)
