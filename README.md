@@ -119,8 +119,8 @@ snippets (including HTML escaping) and the Flask app.
 
 ## What real data taught me
 
-The first version passed all its tests on a small test site. The first real
-Wikipedia crawl still turned up three problems:
+The first version passed all its tests on a small test site. Real Wikipedia
+crawls still turned up these problems:
 
 1. **Noise in the index.** The most common indexed words were `retrieved`,
    `https`, `org`, `php` and `oldid`, which come from reference lists, "[edit]"
@@ -128,24 +128,28 @@ Wikipedia crawl still turned up three problems:
    parts (by CSS class) before extracting text. A later look at the snippets
    found more: 293 of 1,000 pages had maintenance banners ("This article needs
    additional citations…") and 386 had hatnotes ("X redirects here. For other
-   uses, see …") in their text. Both are removed now. Wikipedia also wraps some
-   characters in their own tag (`Kruskal<span>'</span>s`), which came out as
-   "Kruskal ' s" until the crawler started merging those pieces of text.
-   Afterwards: 0 pages with banners and 0 with hatnotes (one match turned out
-   to be article prose).
-2. **Duplicate results.** "Merge sort" showed up twice, from `/wiki/Merge_sort`
+   uses, see …") in their text. Both are removed now: afterwards 0 pages had
+   banners and 0 had hatnotes (one match turned out to be article prose).
+2. **Split words.** BeautifulSoup's `get_text(" ")` puts a space between
+   *every* piece of text, so `<i>The Economist</i>'s` became
+   "The Economist ' s" and pronunciation guides became "/ ˈ æ l ɡ ə r ɪ ð əm /".
+   The crawler now unwraps inline tags (`<i>`, `<a>`, `<span>`…) first, so
+   only block elements (paragraphs, list items, table cells) are separated.
+   Joining words revealed hidden text (`display:none`), such as tracking
+   labels that had been indexed all along, so hidden elements are removed too.
+3. **Duplicate results.** "Merge sort" showed up twice, from `/wiki/Merge_sort`
    and `/wiki/Mergesort`. Wikipedia serves redirect pages under their own URL,
    without an HTTP redirect. The crawler now reads `<link rel="canonical">`,
    skips pages it has already saved, and keeps the other URLs as *aliases*, so
    links to a redirect still count for PageRank.
-3. **Wrong PageRank winners.** The highest-ranked pages were *ISBN*, *Digital
+4. **Wrong PageRank winners.** The highest-ranked pages were *ISBN*, *Digital
    object identifier* and *PubMed*, because almost every citation links to
    them. Citations are now removed before links are collected: reference
    lists, citation templates, and whole "External links" / "Further reading"
    sections (found by their heading, since they are often plain lists). Links
    in "See also" and navigation boxes are kept, because they point to related
    articles.
-4. **Stemming changed the ranking, not only the matches.** Stemming finds far
+5. **Stemming changed the ranking, not only the matches.** Stemming finds far
    more relevant pages, but stems such as `sort` are less rare than the exact
    word `sorted`, so they carry less IDF weight. Long, heavily linked pages
    started to win: *Algorithm* ranked above *Turing machine* for the query
@@ -158,8 +162,6 @@ Wikipedia crawl still turned up three problems:
 
 - Lemmatization or a lighter stemmer: Porter sometimes merges unrelated words
   (`operating` and `operations` both become `oper`)
-- Join text around inline tags: names in italics still come out split
-  (`<i>The Economist</i>'s` → "The Economist ' s", on 17 of 1,000 pages)
 - Phrase search with quotes
 - "Did you mean?" spelling fixes with edit distance
 - Multithreaded crawling
