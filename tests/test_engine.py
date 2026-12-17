@@ -18,6 +18,7 @@ from search import SearchEngine, make_snippet
 SITE = {
     "robots.txt": "User-agent: *\nDisallow: /private/\n",
     "index.html": """<html><head><title>Home</title></head><body>
+        <a href="sort-alias.html">Sorting (redirect)</a>
         <a href="sorting.html">Sorting</a> <a href="graphs.html#top">Graphs</a>
         <a href="private/secret.html">Secret</a>
         <a href="https://example.com/outside">Outside</a>
@@ -27,6 +28,11 @@ SITE = {
         sort are popular sorting methods. Sorting is everywhere.</p>
         <a href="index.html">Home</a> <a href="graphs.html">Graphs</a>
         <script>var sorting = "should not be indexed";</script></body></html>""",
+    "sort-alias.html": """<html><head><title>Sorting algorithms</title>
+        <link rel="canonical" href="sorting.html"></head><body>
+        <p>A sorting algorithm puts elements in order. Merge sort and quick
+        sort are popular sorting methods. Sorting is everywhere.</p>
+        <a href="index.html">Home</a> <a href="graphs.html">Graphs</a></body></html>""",
     "graphs.html": """<html><head><title>Graph algorithms</title></head><body>
         <p>Breadth first search explores a graph level by level. Dijkstra
         finds shortest paths. Graph search can also be used for sorting
@@ -113,13 +119,29 @@ def test_parse_page_strips_wikipedia_boilerplate():
           <div class="navbox"><a href="/wiki/Heapsort">Heapsort</a></div>
           <table class="sidebar"><tr><td>Treap
             <div class="navbar"><a href="/wiki/Template:X">v</a></div></td></tr></table>
-          <ol class="references"><li>Retrieved 2020 from https://x.org</li></ol>
+          <ol class="references"><li>Retrieved 2020 from https://x.org
+            <a href="/wiki/ISBN_(identifier)">ISBN</a></li></ol>
+          <h2>Further reading</h2>
+          <cite class="citation book">Knuth. <a href="/wiki/Doi_(identifier)">doi</a></cite>
           <div class="printfooter">Retrieved from https://en.wikipedia.org/w/index.php?oldid=1</div>
         </div></body></html>"""
-    title, text, links = crawler.parse_page("https://en.wikipedia.org/wiki/Quicksort", html)
-    assert title == "Quicksort"
-    assert text == "Quicksort is fast."
-    assert "https://en.wikipedia.org/wiki/Heapsort" in links  # navbox links kept
+    page = crawler.parse_page("https://en.wikipedia.org/wiki/Quicksort", html)
+    assert page["title"] == "Quicksort"
+    assert page["text"] == "Quicksort is fast. Further reading"
+    assert "https://en.wikipedia.org/wiki/Heapsort" in page["links"]  # navbox kept
+    assert not any("identifier" in link for link in page["links"])    # citations not
+
+
+def test_crawler_saves_redirect_pages_once(pages):
+    titles = [p["title"] for p in pages]
+    assert titles.count("Sorting algorithms") == 1
+    sorting = next(p for p in pages if p["title"] == "Sorting algorithms")
+    assert sorting["url"].endswith("/sorting.html")
+    assert [a.rsplit("/", 1)[1] for a in sorting["aliases"]] == ["sort-alias.html"]
+
+    # A link to the redirect URL still counts as a link to the real page.
+    home = next(p for p in pages if p["title"] == "Home")
+    assert sorting["id"] in build_graph(pages)[home["id"]]
 
 
 def test_wikipedia_link_filter():

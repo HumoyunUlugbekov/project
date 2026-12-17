@@ -11,8 +11,12 @@ def build_graph(pages):
     """Map each crawled page id to the ids of crawled pages it links to.
 
     Links to pages we never downloaded are ignored: they are not in the index.
+    Links to an alias (e.g. a redirect URL) count for the page it points to.
     """
-    url_to_id = {page["url"]: page["id"] for page in pages}
+    url_to_id = {}
+    for page in pages:
+        for url in [page["url"], *page.get("aliases", [])]:
+            url_to_id[url] = page["id"]
     graph = {}
     for page in pages:
         targets = {url_to_id[link] for link in page["links"] if link in url_to_id}
