@@ -77,10 +77,11 @@ class RobotsCache:
 # "oldid") appear on every page and would only add noise to the index.
 BOILERPLATE_TAGS = ["script", "style", "nav", "footer", "noscript"]
 
-# Removed before links are collected. Almost every citation links to pages
-# like "ISBN" or "Digital object identifier"; keeping those links would make
-# them the highest-PageRank pages and waste crawl budget on them.
-CITATION_CSS = ", ".join([
+# Removed before links are collected: not article text, and their links do
+# not point to related articles. Almost every citation links to pages like
+# "ISBN" or "Digital object identifier"; keeping those links would make them
+# the highest-PageRank pages and waste crawl budget on them.
+NON_CONTENT_CSS = ", ".join([
     ".reflist", ".references", ".mw-references-wrap",
     ".citation",            # cited books/papers, also in "Further reading"
     ".refbegin",            # hand-written bibliography lists
@@ -90,6 +91,8 @@ CITATION_CSS = ", ".join([
     ".navbar",              # "v t e" (view/talk/edit) links
     ".printfooter",         # "Retrieved from https://...oldid=..."
     ".catlinks",
+    ".ambox",               # banners: "This article needs additional citations..."
+    ".hatnote",             # "X redirects here. For other uses, see ..."
 ])
 
 # Whole sections (by their heading) that only list sources. "External links"
@@ -143,7 +146,7 @@ def parse_page(url, html):
 
     for tag in content.find_all(BOILERPLATE_TAGS):
         tag.decompose()
-    for tag in content.select(CITATION_CSS):
+    for tag in content.select(NON_CONTENT_CSS):
         tag.decompose()
     remove_reference_sections(content)
 
@@ -151,6 +154,13 @@ def parse_page(url, html):
 
     for tag in content.select(NAVIGATION_CSS):
         tag.decompose()
+
+    # Wikipedia wraps some characters in their own tag: Kruskal<span>'</span>s.
+    # get_text(" ") puts a space around every text piece ("Kruskal ' s"),
+    # so unwrap those tags and merge the neighbouring text pieces first.
+    for tag in content.select('span[typeof="mw:Entity"]'):
+        tag.unwrap()
+    content.smooth()
     text = " ".join(content.get_text(separator=" ").split())
     text = SPACE_BEFORE_PUNCT_RE.sub(r"\1", text)  # "word ," -> "word,"
     return {"url": url, "title": title, "text": text, "links": links}

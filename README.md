@@ -124,7 +124,12 @@ Wikipedia crawl still turned up three problems:
 1. **Noise in the index.** The most common indexed words were `retrieved`,
    `https`, `org`, `php` and `oldid`, which come from reference lists, "[edit]"
    links and the "Retrieved from …" footer. The crawler now removes those page
-   parts (by CSS class) before extracting text.
+   parts (by CSS class) before extracting text. A later look at the snippets
+   found more: 293 of 1,000 pages had maintenance banners ("This article needs
+   additional citations…") and 386 had hatnotes ("X redirects here. For other
+   uses, see …") in their text. Both are removed now. Wikipedia also wraps some
+   characters in their own tag (`Kruskal<span>'</span>s`), which came out as
+   "Kruskal ' s" until the crawler started merging those pieces of text.
 2. **Duplicate results.** "Merge sort" showed up twice, from `/wiki/Merge_sort`
    and `/wiki/Mergesort`. Wikipedia serves redirect pages under their own URL,
    without an HTTP redirect. The crawler now reads `<link rel="canonical">`,
