@@ -13,13 +13,13 @@ From a crawl of 1,000 Wikipedia pages, starting at
 
 | | |
 |---|---|
-| Pages indexed | 1,000 (94 duplicate redirect pages skipped) |
-| Unique terms | ~57,700 stems (from ~77,800 distinct words) |
-| Postings (term, page) pairs | ~726,000 |
-| Links in the PageRank graph | ~22,700 |
+| Pages indexed | 1,000 (98 duplicate redirect pages skipped) |
+| Unique terms | ~57,800 stems (from ~78,000 distinct words) |
+| Postings (term, page) pairs | ~725,000 |
+| Links in the PageRank graph | ~22,600 |
 | Crawl time | ~13.5 min (polite 0.5 s delay between requests) |
-| Index build time | ~3.0 s |
-| **Average query time** | **~0.65 ms** for typical queries; ~0.9 ms for the most common words (`python search.py --bench`) |
+| Index build time | ~3.2 s |
+| **Average query time** | **~0.65 ms** for typical queries; ~0.85 ms for the most common words (`python search.py --bench`) |
 | Highest PageRank | Mathematics, Computer science, Algorithm, Real number, Physics |
 
 Exact numbers depend on the crawl and the machine.
@@ -66,7 +66,7 @@ The same 1,000 pages, searched without and with stemming:
 |-------|----------------|---------------------|
 | encrypting messages | 85 → 152 | Encryption, Cryptography, Public-key cryptography |
 | compiled languages | 335 → 591 | Compiler, History of compiler construction, Programming language |
-| turing machine | 402 → 433 | Turing machine, Post–Turing machine, Multitape Turing machine |
+| turing machine | 403 → 434 | Turing machine, Post–Turing machine, Multitape Turing machine |
 | sorted lists | 160 → 619 | Merge sort, List of algorithms, Algorithm |
 | operating systems | 599 → 839 | Operating system, History of operating systems, *Operations research* |
 
