@@ -1,66 +1,45 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if query %}{{ query }} - {% endif %}Mini Search</title>
-  <style>
-    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-           margin: 0; color: #202124; background: #fff; }
-    header { padding: 24px 32px; border-bottom: 1px solid #ebebeb;
-             display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-    header.home { flex-direction: column; border: none; margin-top: 18vh; }
-    .logo { font-size: 28px; font-weight: 700; color: #1a73e8;
-            text-decoration: none; }
-    .home .logo { font-size: 48px; }
-    form { display: flex; gap: 8px; width: min(600px, 100%); }
-    input[type=text] { flex: 1; padding: 12px 18px; font-size: 16px;
-                       border: 1px solid #dfe1e5; border-radius: 24px; outline: none; }
-    input[type=text]:focus { box-shadow: 0 1px 6px rgba(32,33,36,.28); }
-    button { padding: 0 20px; font-size: 15px; border: none; border-radius: 24px;
-             background: #1a73e8; color: #fff; cursor: pointer; }
-    main { padding: 8px 32px 48px; max-width: 700px; }
-    .stats { color: #70757a; font-size: 14px; margin: 12px 0 20px; }
-    .result { margin-bottom: 26px; }
-    .result a { font-size: 19px; color: #1a0dab; text-decoration: none; }
-    .result a:hover { text-decoration: underline; }
-    .url { color: #188038; font-size: 13px; margin: 2px 0;
-           overflow-wrap: anywhere; }
-    .snippet { color: #4d5156; font-size: 14px; line-height: 1.55; }
-    .error { color: #b3261e; }
-    .hint { color: #70757a; font-size: 14px; }
-  </style>
-</head>
-<body>
-  <header class="{{ '' if query else 'home' }}">
-    <a class="logo" href="/">Mini Search</a>
-    <form action="/" method="get">
-      <input type="text" name="q" value="{{ query }}" placeholder="Search..."
-             autofocus aria-label="Search query">
-      <button type="submit">Search</button>
-    </form>
-    {% if not query and n_docs %}
-      <p class="hint">{{ n_docs }} pages indexed</p>
-    {% endif %}
-  </header>
+{% extends "base.html" %}
 
-  <main>
-    {% if error %}
-      <p class="error">{{ error }}</p>
-    {% elif query %}
-      <p class="stats">{{ total }} result{{ '' if total == 1 else 's' }}
-        in {{ '%.1f' % ms }} ms</p>
-      {% for r in results %}
-        <div class="result">
-          <a href="{{ r.url }}">{{ r.title }}</a>
-          <div class="url">{{ r.url }}</div>
-          {# snippet is HTML-escaped in search.make_snippet; only <b> tags are added #}
-          <div class="snippet">{{ r.snippet | safe }}</div>
-        </div>
+{% block title %}{% if query %}{{ query }} - {% endif %}Mini Search{% endblock %}
+{% block header_class %}{{ '' if query else 'home' }}{% endblock %}
+
+{% block header_extra %}
+  {% if not query %}
+    <p class="hint">
+      {% if n_pages or n_notes %}
+        {{ n_pages }} page{{ '' if n_pages == 1 else 's' }} and
+        {{ n_notes }} note{{ '' if n_notes == 1 else 's' }} indexed
       {% else %}
-        <p>No pages match <b>{{ query }}</b>.</p>
-      {% endfor %}
+        Nothing to search yet. Crawl some pages (<code>python crawler.py</code>,
+        then <code>python indexer.py</code>) or <a href="{{ url_for('new_note') }}">add a note</a>.
+      {% endif %}
+    </p>
+  {% endif %}
+{% endblock %}
+
+{% block main %}
+  {% if query %}
+    {% if n_notes %}
+      <nav class="tabs" aria-label="Filter results">
+        <a href="{{ url_for('home', q=query) }}"{% if not only_notes %} class="active"{% endif %}>All</a>
+        <a href="{{ url_for('home', q=query, only='notes') }}"{% if only_notes %} class="active"{% endif %}>My notes</a>
+      </nav>
     {% endif %}
-  </main>
-</body>
-</html>
+    <p class="stats">{{ total }} result{{ '' if total == 1 else 's' }}
+      in {{ '%.1f' % ms }} ms</p>
+    {% for r in results %}
+      <div class="result">
+        <a href="{{ r.url }}">{{ r.title }}</a>
+        {% if r.kind == "note" %}
+          <div class="url"><span class="badge">My note</span>{{ r.created }}</div>
+        {% else %}
+          <div class="url">{{ r.url }}</div>
+        {% endif %}
+        {# snippet is HTML-escaped in search.make_snippet; only <b> tags are added #}
+        <div class="snippet">{{ r.snippet | safe }}</div>
+      </div>
+    {% else %}
+      <p>Nothing matches <b>{{ query }}</b>.</p>
+    {% endfor %}
+  {% endif %}
+{% endblock %}

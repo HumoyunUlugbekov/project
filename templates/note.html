@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}{{ note.title }} - Mini Search{% endblock %}
+{% block search_attrs %}{% endblock %}
+
+{% block main %}
+  <h1>{{ note.title }}</h1>
+  <div class="url"><span class="badge">My note</span>{{ note.created }}</div>
+  <div class="note-text">{{ note.text }}</div>
+  <form method="post" action="{{ url_for('delete_note', note_id=note.id) }}"
+        onsubmit="return confirm('Delete this note?')">
+    <button type="submit" class="danger">Delete note</button>
+  </form>
+  <p><a href="{{ url_for('list_notes') }}">&larr; All my notes</a></p>
+{% endblock %}

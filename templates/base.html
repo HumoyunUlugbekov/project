@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Mini Search{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+           margin: 0; color: #202124; background: #fff; }
+    a { color: #1a0dab; }
+    header { padding: 24px 32px; border-bottom: 1px solid #ebebeb;
+             display: flex; align-items: center; gap: 16px 24px; flex-wrap: wrap; }
+    header.home { flex-direction: column; border: none; margin-top: 16vh; }
+    .logo { font-size: 28px; font-weight: 700; color: #1a73e8;
+            text-decoration: none; }
+    .home .logo { font-size: 48px; }
+    form.search { display: flex; gap: 8px; width: min(600px, 100%); }
+    input[type=text], textarea {
+      font: inherit; font-size: 16px; border: 1px solid #dfe1e5; outline: none; }
+    form.search input { flex: 1; padding: 12px 18px; border-radius: 24px; }
+    input[type=text]:focus, textarea:focus { box-shadow: 0 1px 6px rgba(32,33,36,.28); }
+    button { padding: 0 20px; min-height: 44px; font-size: 15px; border: none;
+             border-radius: 24px; background: #1a73e8; color: #fff; cursor: pointer; }
+    button.danger { background: #fff; color: #b3261e; border: 1px solid #b3261e; }
+    nav { display: flex; gap: 18px; font-size: 14px; }
+    nav a { color: #1a73e8; text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
+    main { padding: 8px 32px 48px; max-width: 700px; }
+    h1 { font-size: 24px; font-weight: 600; margin: 20px 0 12px; }
+    .stats { color: #70757a; font-size: 14px; margin: 12px 0 20px; }
+    .tabs { display: flex; gap: 22px; margin-top: 10px; font-size: 14px;
+            border-bottom: 1px solid #ebebeb; }
+    .tabs a { padding: 6px 2px 10px; color: #5f6368; text-decoration: none;
+              border-bottom: 3px solid transparent; }
+    .tabs a.active { color: #1a73e8; border-bottom-color: #1a73e8; }
+    .result { margin-bottom: 26px; }
+    .result > a { font-size: 19px; text-decoration: none; }
+    .result > a:hover { text-decoration: underline; }
+    .url { color: #188038; font-size: 13px; margin: 2px 0;
+           overflow-wrap: anywhere; }
+    .badge { display: inline-block; padding: 1px 8px; margin-right: 6px;
+             border-radius: 10px; background: #fef7e0; color: #8a5a00;
+             font-size: 12px; font-weight: 600; }
+    .snippet { color: #4d5156; font-size: 14px; line-height: 1.55;
+               overflow-wrap: anywhere; }
+    .error { color: #b3261e; }
+    .hint { color: #70757a; font-size: 14px; }
+    form.note-form { display: flex; flex-direction: column; gap: 16px; }
+    form.note-form label { display: flex; flex-direction: column; gap: 6px;
+                           font-weight: 600; font-size: 14px; }
+    form.note-form input, form.note-form textarea {
+      padding: 10px 14px; border-radius: 8px; font-weight: normal; }
+    form.note-form textarea { resize: vertical; line-height: 1.5; }
+    form.note-form button { align-self: flex-start; }
+    .note-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6;
+                 margin: 16px 0 28px; }
+  </style>
+</head>
+<body>
+  <header class="{% block header_class %}{% endblock %}">
+    <a class="logo" href="{{ url_for('home') }}">Mini Search</a>
+    <form class="search" action="{{ url_for('home') }}" method="get">
+      <input type="text" name="q" value="{{ query or '' }}" placeholder="Search pages and notes..."
+             aria-label="Search query" {% block search_attrs %}autofocus{% endblock %}>
+      {% if only_notes %}<input type="hidden" name="only" value="notes">{% endif %}
+      <button type="submit">Search</button>
+    </form>
+    <nav>
+      <a href="{{ url_for('new_note') }}">+ Add a note</a>
+      <a href="{{ url_for('list_notes') }}">My notes</a>
+    </nav>
+    {% block header_extra %}{% endblock %}
+  </header>
+
+  <main>
+    {% block main %}{% endblock %}
+  </main>
+</body>
+</html>

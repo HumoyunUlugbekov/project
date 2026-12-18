@@ -2,7 +2,9 @@
 
 A search engine built from scratch in Python. It has a polite BFS web
 crawler, an inverted index with a hand-written **Porter stemmer**, **BM25**
-ranking boosted by **PageRank**, and a small Flask web UI.
+ranking boosted by **PageRank**, and a small Flask web UI. You can also
+save your own **notes** there and find them later, ranked together with the
+crawled pages.
 
 ![Search results for "encrypting messages": stemming also highlights encryption, encrypt and encrypted](docs/screenshot.png)
 
@@ -40,6 +42,7 @@ crawler.py ──> data/pages.jsonl ──> indexer.py ──> data/index.pkl �
 | 3. Rank | `search.py` | Looks up only the postings for the query terms and scores them with **BM25**, so rare words count more and long pages are penalized slightly. Adds a **title bonus** for query terms in the page title. Returns the top k with `heapq.nlargest`, plus a snippet with the matched words in bold. |
 | 4. PageRank | `pagerank.py` | Runs 50 power iterations of `PR = (1-d)/N + d·Σ PR(q)/out(q)` with d = 0.85. Rank from dangling pages is spread over all pages. |
 | 5. UI | `app.py` | Flask page with a search box, results, snippets and "X results in Y ms". |
+| 6. Notes | `notes.py` | Your own notes, saved in `data/notes.json` and added to the index in memory the moment you save them. |
 
 ### BM25
 
@@ -80,6 +83,34 @@ were reduced to each stem, so a single precompiled regex finds "sorting" and
 "sorts" for the query "sorted". An earlier version stemmed every word of each
 page while building the snippet, and that doubled the query time.
 
+## Your own notes
+
+Click **+ Add a note**, write anything (a title is optional) and save. The
+note can be found right away: search results mix notes and Wikipedia pages,
+with a **My note** badge on notes, and the **My notes** tab above the results
+shows only your notes. **My notes** in the header lists them all, and each
+note has a **Delete** button.
+
+![A note found together with Wikipedia pages for "merge sort memory"](docs/notes.png)
+
+How it works:
+
+- **Incremental indexing.** `SearchEngine.add_document` counts the note's
+  terms with the same tokenizer and stemmer as `indexer.py` and appends one
+  posting per term, so there is no need to rebuild the index.
+  `remove_document` filters the note out of those posting lists again. The
+  document count and average length, which BM25 uses, are updated at once.
+- **Notes are stored apart from the crawl.** `data/notes.json` is a separate
+  file, so re-crawling or re-indexing never touches your notes, and `data/`
+  is in `.gitignore`, so your notes are never pushed to GitHub. It is written
+  to a temporary file first and then renamed, so a crash cannot leave it half
+  written.
+- **No crawl needed.** `python app.py` works with notes only, before any
+  `crawler.py` run.
+- Notes have no links, so their PageRank is 0 and they get no PageRank boost.
+
+`python search.py "your query"` searches notes too.
+
 ## Complexity
 
 | Operation | Time | Notes |
@@ -89,6 +120,8 @@ page while building the snippet, and that doubled the query time.
 | Search | O(P + m log k) | P = postings of the query terms, m = matching docs, k = results |
 | PageRank | O(I · (N + E)) | I = 50 iterations |
 | Index size | O(U + P_total) | U = unique words, P_total = all postings |
+| Add a note | O(L) | L = words in the note |
+| Delete a note | O(P_note) | P_note = postings of the note's terms |
 
 ## Run it
 
@@ -104,6 +137,8 @@ python search.py --bench              # average query time
 python app.py                         # open http://127.0.0.1:5000
 ```
 
+You can skip the crawl and only use notes: run `python app.py` straight away.
+
 Crawling 1,000 pages takes roughly 10–15 minutes because of the polite 0.5 s delay.
 
 ## Tests
@@ -115,7 +150,10 @@ python -m pytest
 The tests start a tiny local website and check the crawler (no duplicates,
 `robots.txt`, `max_pages`, staying on one site), the indexer, the stemmer
 (examples from Porter's paper), PageRank, BM25 ranking, the title bonus,
-snippets (including HTML escaping) and the Flask app.
+snippets (including HTML escaping) and the Flask app. The notes tests check
+that notes are saved to disk, found right away, shown safely (a note
+containing HTML is displayed as text), filtered by the **My notes** tab, and
+removed from the index when deleted.
 
 ## What real data taught me
 
@@ -165,3 +203,6 @@ crawls still turned up these problems:
 - Phrase search with quotes
 - "Did you mean?" spelling fixes with edit distance
 - Multithreaded crawling
+- Unicode words: the tokenizer only keeps `a-z` and `0-9`, so notes in English
+  or Uzbek (Latin script) work, but Cyrillic words are not indexed yet
+- Edit an existing note (today you delete it and add a new one)

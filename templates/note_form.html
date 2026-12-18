@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Add a note - Mini Search{% endblock %}
+{% block search_attrs %}{% endblock %}
+
+{% block main %}
+  <h1>Add a note</h1>
+  <p class="hint">Save anything you want to find later: ideas, links, things
+    you learned. It becomes searchable right away, together with the crawled pages.</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form class="note-form" method="post">
+    <label>Title (optional)
+      <input type="text" name="title" value="{{ note_title }}" maxlength="200" autofocus>
+    </label>
+    <label>Note
+      <textarea name="text" rows="12" required>{{ note_text }}</textarea>
+    </label>
+    <button type="submit">Save note</button>
+  </form>
+{% endblock %}

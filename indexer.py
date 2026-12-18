@@ -54,6 +54,24 @@ def tokenize(text):
     return [term for term in terms if term]
 
 
+def count_terms(title, text):
+    """Count the index terms of one document (title + text), and remember
+    which real words were reduced to each term: "sort" -> {"sorted", ...}.
+
+    Same steps as tokenize(), but each distinct word is stemmed only once
+    instead of at every occurrence, which is much faster for long pages.
+    The title is counted too, so pages *about* a word score higher.
+    """
+    words = Counter(TOKEN_RE.findall((title + " " + text).lower()))
+    counts, forms = Counter(), {}
+    for word, count in words.items():
+        term = index_term(word)
+        if term:
+            counts[term] += count
+            forms.setdefault(term, set()).add(word)
+    return counts, forms
+
+
 def load_pages(path):
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
@@ -72,16 +90,9 @@ def build_index(pages):
                         "text": page["text"],
                         "title_terms": frozenset(tokenize(page["title"]))}
 
-        # The title is counted too, so pages *about* a word score higher.
-        # Count words first, then stem each distinct word once (faster than
-        # stemming every occurrence) - this is tokenize() step by step.
-        words = Counter(TOKEN_RE.findall((page["title"] + " " + page["text"]).lower()))
-        term_counts = Counter()
-        for word, count in words.items():
-            term = index_term(word)
-            if term:
-                term_counts[term] += count
-                word_forms.setdefault(term, set()).add(word)
+        term_counts, forms = count_terms(page["title"], page["text"])
+        for term, words in forms.items():
+            word_forms.setdefault(term, set()).update(words)
 
         doc_lengths[doc_id] = sum(term_counts.values())
         for term, count in term_counts.items():

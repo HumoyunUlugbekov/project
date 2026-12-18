@@ -1,87 +1,14 @@
-"""End-to-end tests against a tiny website served locally.
+"""End-to-end tests against a tiny website served locally (see conftest.py).
 
 Run with:  python -m pytest
 """
 
-import functools
-import http.server
-import json
-import threading
-
 import pytest
 
 import crawler
-from indexer import build_index, load_pages, tokenize
+from indexer import build_index, tokenize
 from pagerank import build_graph, pagerank
-from search import (PAGERANK_WEIGHT, TITLE_WEIGHT, SearchEngine, make_snippet,
-                    words_pattern)
-
-SITE = {
-    "robots.txt": "User-agent: *\nDisallow: /private/\n",
-    "index.html": """<html><head><title>Home</title></head><body>
-        <a href="sort-alias.html">Sorting (redirect)</a>
-        <a href="sorting.html">Sorting</a> <a href="graphs.html#top">Graphs</a>
-        <a href="private/secret.html">Secret</a>
-        <a href="https://example.com/outside">Outside</a>
-        <p>Welcome to the algorithms site.</p></body></html>""",
-    "sorting.html": """<html><head><title>Sorting algorithms</title></head><body>
-        <p>A sorting algorithm puts elements in order. Merge sort and quick
-        sort are popular sorting methods. Sorting is everywhere.</p>
-        <a href="index.html">Home</a> <a href="graphs.html">Graphs</a>
-        <script>var sorting = "should not be indexed";</script></body></html>""",
-    "sort-alias.html": """<html><head><title>Sorting algorithms</title>
-        <link rel="canonical" href="sorting.html"></head><body>
-        <p>A sorting algorithm puts elements in order. Merge sort and quick
-        sort are popular sorting methods. Sorting is everywhere.</p>
-        <a href="index.html">Home</a> <a href="graphs.html">Graphs</a></body></html>""",
-    "graphs.html": """<html><head><title>Graph algorithms</title></head><body>
-        <p>Breadth first search explores a graph level by level. Dijkstra
-        finds shortest paths. Graph search can also be used for sorting
-        a topological order.</p>
-        <a href="index.html">Home</a> <a href="sorting.html">Sorting</a>
-        <a href="trees.html">Trees</a></body></html>""",
-    "trees.html": """<html><head><title>Trees</title></head><body>
-        <p>A binary search tree keeps keys sorted.</p>
-        <a href="graphs.html">Graphs</a></body></html>""",
-    "private/secret.html": """<html><head><title>Secret</title></head><body>
-        <p>sorting secret</p></body></html>""",
-}
-
-
-@pytest.fixture(scope="module")
-def site(tmp_path_factory):
-    root = tmp_path_factory.mktemp("site")
-    for name, body in SITE.items():
-        path = root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body)
-
-    class QuietHandler(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-    handler = functools.partial(QuietHandler, directory=str(root))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/"
-    server.shutdown()
-
-
-@pytest.fixture(scope="module")
-def pages(site, tmp_path_factory):
-    out = tmp_path_factory.mktemp("data") / "pages.jsonl"
-    crawler.crawl(site + "index.html", max_pages=50, delay=0, output_path=str(out))
-    return load_pages(out)
-
-
-@pytest.fixture(scope="module")
-def engine(pages, tmp_path_factory):
-    import pickle
-    path = tmp_path_factory.mktemp("idx") / "index.pkl"
-    with open(path, "wb") as f:
-        pickle.dump(build_index(pages), f)
-    return SearchEngine(str(path))
-
+from search import PAGERANK_WEIGHT, TITLE_WEIGHT, make_snippet, words_pattern
 
 # ---- crawler -------------------------------------------------------------
 
@@ -265,13 +192,12 @@ def test_index_records_word_forms(pages):
 
 # ---- web app -------------------------------------------------------------
 
-def test_flask_app(engine, monkeypatch):
-    import app as webapp
-    monkeypatch.setattr(webapp, "_engine", engine)
+def test_flask_app(webapp):
     client = webapp.app.test_client()
 
     home = client.get("/")
-    assert home.status_code == 200 and b"pages indexed" in home.data
+    assert home.status_code == 200
+    assert "4 pages and 0 notes indexed" in " ".join(home.get_data(as_text=True).split())
 
     resp = client.get("/?q=sorting")
     body = resp.get_data(as_text=True)

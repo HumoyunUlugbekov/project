@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}My notes - Mini Search{% endblock %}
+{% block search_attrs %}{% endblock %}
+
+{% block main %}
+  <h1>My notes</h1>
+  {% for note in notes %}
+    <div class="result">
+      <a href="{{ url_for('show_note', note_id=note.id) }}">{{ note.title }}</a>
+      <div class="url">{{ note.created }}</div>
+      <div class="snippet">{{ note.text | truncate(200) }}</div>
+    </div>
+  {% else %}
+    <p>No notes yet. <a href="{{ url_for('new_note') }}">Add your first note</a>.</p>
+  {% endfor %}
+{% endblock %}
